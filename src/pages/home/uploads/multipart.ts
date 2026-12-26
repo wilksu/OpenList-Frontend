@@ -104,12 +104,13 @@ export const MultipartUpload: Upload = async (
   }
   if (rapid) {
     setUpload("status", "hashing")
-    const { md5, sha1, sha256 } = await calculateHash(file, (p) => {
+    const { md5, sha1, sha256, gcid } = await calculateHash(file, (p) => {
       setUpload("progress", p | 0)
     })
     initHeaders["X-File-Md5"] = md5
     initHeaders["X-File-Sha1"] = sha1
     initHeaders["X-File-Sha256"] = sha256
+    initHeaders["X-File-Gcid"] = gcid
   }
 
   setUpload("status", "uploading")

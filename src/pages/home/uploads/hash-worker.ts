@@ -1,4 +1,5 @@
 import { createMD5, createSHA1, createSHA256 } from "hash-wasm"
+import { createGcidHasher } from "~/utils/gcid"
 
 interface WorkerProgressMessage {
   type: "progress"
@@ -7,7 +8,7 @@ interface WorkerProgressMessage {
 
 interface WorkerResultMessage {
   type: "result"
-  hash: { md5: string; sha1: string; sha256: string }
+  hash: { md5: string; sha1: string; sha256: string; gcid: string }
 }
 
 interface WorkerErrorMessage {
@@ -21,11 +22,9 @@ export type WorkerMessage =
 self.onmessage = async (e: MessageEvent<{ file: File }>) => {
   const { file } = e.data
   try {
-    const [md5Digest, sha1Digest, sha256Digest] = await Promise.all([
-      createMD5(),
-      createSHA1(),
-      createSHA256(),
-    ])
+    const [md5Digest, sha1Digest, sha256Digest, gcidDigest] = await Promise.all(
+      [createMD5(), createSHA1(), createSHA256(), createGcidHasher(file.size)],
+    )
 
     const reader = file.stream().getReader()
     let loaded = 0
@@ -38,10 +37,11 @@ self.onmessage = async (e: MessageEvent<{ file: File }>) => {
       md5Digest.update(value)
       sha1Digest.update(value)
       sha256Digest.update(value)
+      gcidDigest.update(value)
 
       const progress: WorkerProgressMessage = {
         type: "progress",
-        progress: (loaded / file.size) * 100,
+        progress: file.size > 0 ? (loaded / file.size) * 100 : 100,
       }
       self.postMessage(progress)
     }
@@ -52,6 +52,7 @@ self.onmessage = async (e: MessageEvent<{ file: File }>) => {
         md5: md5Digest.digest("hex"),
         sha1: sha1Digest.digest("hex"),
         sha256: sha256Digest.digest("hex"),
+        gcid: gcidDigest.digest(),
       },
     }
     self.postMessage(result)
