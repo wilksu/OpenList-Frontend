@@ -35,6 +35,7 @@ import S3AccessKeys from "./S3AccessKeys"
 import S3Buckets from "./S3Buckets"
 import { S3CredentialFields } from "./S3CredentialFields"
 import {
+  computeS3KeyStatus,
   generateS3Credentials,
   normalizeAndValidateS3Config,
   parseJsonArraySetting,
@@ -107,22 +108,8 @@ const S3Settings = () => {
       .filter((name) => name.length > 0),
   )
 
-  const activeKeyCount = createMemo(() => {
-    const multiActive = accessKeys().filter(
-      (k) =>
-        !k.disabled &&
-        k.access_key_id.trim() !== "" &&
-        k.secret_access_key.trim() !== "",
-    ).length
-    const legacyActive =
-      legacyAK().trim() !== "" && legacySK().trim() !== "" ? 1 : 0
-    return multiActive + legacyActive
-  })
-
-  const hasConfiguredKeys = createMemo(
-    () =>
-      accessKeys().some((k) => k.access_key_id.trim() !== "") ||
-      (legacyAK().trim() !== "" && legacySK().trim() !== ""),
+  const keyStatus = createMemo(() =>
+    computeS3KeyStatus(accessKeys(), legacyAK(), legacySK()),
   )
 
   const [saveLoading, saveSettings] = useFetch((): PEmptyResp =>
@@ -179,12 +166,12 @@ const S3Settings = () => {
               </Badge>
             }
           >
-            <Match when={activeKeyCount() > 0}>
+            <Match when={keyStatus().activeCount > 0}>
               <Badge colorScheme="success" variant="subtle">
-                {t("settings.s3_access_keys_count")}: {activeKeyCount()}
+                {t("settings.s3_access_keys_count")}: {keyStatus().activeCount}
               </Badge>
             </Match>
-            <Match when={hasConfiguredKeys()}>
+            <Match when={keyStatus().hasConfiguredKeys}>
               <Badge colorScheme="danger" variant="subtle">
                 {t("settings.s3_access_keys_all_disabled")}
               </Badge>

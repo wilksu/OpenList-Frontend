@@ -1,6 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import {
+  computeS3KeyStatus,
   generateS3Credentials,
   normalizeAndValidateS3Config,
   parseJsonArraySetting,
@@ -87,5 +88,143 @@ test("normalizeAndValidateS3Config trims inputs and catches invalid configs", ()
   assert.deepEqual(partialLegacy, {
     ok: false,
     errorKey: "settings.s3_legacy_key_incomplete",
+  })
+})
+
+test("normalizeAndValidateS3Config allows empty secret for disabled keys but rejects empty AK or enabled empty SK", () => {
+  const disabledEmptySecret = normalizeAndValidateS3Config(
+    [],
+    [
+      {
+        name: "config-override",
+        access_key_id: " CFGAK1 ",
+        secret_access_key: "   ",
+        disabled: true,
+      },
+    ],
+  )
+  assert.equal(disabledEmptySecret.ok, true)
+  if (disabledEmptySecret.ok) {
+    assert.equal(disabledEmptySecret.accessKeys[0].access_key_id, "CFGAK1")
+    assert.equal(disabledEmptySecret.accessKeys[0].secret_access_key, "")
+    assert.equal(disabledEmptySecret.accessKeys[0].disabled, true)
+  }
+
+  const enabledEmptySecret = normalizeAndValidateS3Config(
+    [],
+    [
+      {
+        name: "enabled-no-sk",
+        access_key_id: "AK1",
+        secret_access_key: "   ",
+        disabled: false,
+      },
+    ],
+  )
+  assert.deepEqual(enabledEmptySecret, {
+    ok: false,
+    errorKey: "settings.s3_access_keys_empty",
+  })
+
+  const disabledEmptyAK = normalizeAndValidateS3Config(
+    [],
+    [
+      {
+        name: "disabled-no-ak",
+        access_key_id: "   ",
+        secret_access_key: "",
+        disabled: true,
+      },
+    ],
+  )
+  assert.deepEqual(disabledEmptyAK, {
+    ok: false,
+    errorKey: "settings.s3_access_keys_empty",
+  })
+})
+
+test("computeS3KeyStatus mirrors backend resolveAccessKeys precedence", () => {
+  // Open mode when both multi-key and legacy are empty
+  assert.deepEqual(computeS3KeyStatus([], "", ""), {
+    activeCount: 0,
+    hasConfiguredKeys: false,
+  })
+  assert.deepEqual(computeS3KeyStatus([], "   ", "  "), {
+    activeCount: 0,
+    hasConfiguredKeys: false,
+  })
+
+  // Overlapping access_key_id between s3_access_keys and legacyAK is deduplicated to 1 active key
+  assert.deepEqual(
+    computeS3KeyStatus(
+      [
+        {
+          name: "override",
+          access_key_id: " AK1 ",
+          secret_access_key: "SK_NEW",
+          disabled: false,
+        },
+      ],
+      "AK1",
+      "SK_LEGACY",
+    ),
+    { activeCount: 1, hasConfiguredKeys: true },
+  )
+
+  // Distinct active multi-key + legacy key = 2 active keys
+  assert.deepEqual(
+    computeS3KeyStatus(
+      [
+        {
+          name: "k1",
+          access_key_id: "AK1",
+          secret_access_key: "SK1",
+          disabled: false,
+        },
+      ],
+      "AK2",
+      "SK2",
+    ),
+    { activeCount: 2, hasConfiguredKeys: true },
+  )
+
+  // Disabled entry in s3_access_keys masks matching legacyAK -> 0 active keys, all disabled
+  assert.deepEqual(
+    computeS3KeyStatus(
+      [
+        {
+          name: "disable-legacy",
+          access_key_id: " AK1 ",
+          secret_access_key: "",
+          disabled: true,
+        },
+      ],
+      "AK1",
+      "SK1",
+    ),
+    { activeCount: 0, hasConfiguredKeys: true },
+  )
+
+  // Disabled entry for another key leaves distinct legacy key active
+  assert.deepEqual(
+    computeS3KeyStatus(
+      [
+        {
+          name: "disabled-other",
+          access_key_id: "AK_OTHER",
+          secret_access_key: "",
+          disabled: true,
+        },
+      ],
+      "AK_LEGACY",
+      "SK_LEGACY",
+    ),
+    { activeCount: 1, hasConfiguredKeys: true },
+  )
+
+  // Incomplete legacy key marks hasConfiguredKeys true while activeCount remains 0
+  assert.deepEqual(computeS3KeyStatus([], "ONLY_AK", ""), {
+    activeCount: 0,
+    hasConfiguredKeys: true,
   })
 })

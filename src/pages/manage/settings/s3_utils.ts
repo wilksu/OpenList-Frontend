@@ -114,7 +114,10 @@ export function normalizeAndValidateS3Config(
   for (const key of accessKeys) {
     const ak = key.access_key_id.trim()
     const sk = key.secret_access_key.trim()
-    if (ak === "" || sk === "") {
+    if (ak === "") {
+      return { ok: false, errorKey: "settings.s3_access_keys_empty" }
+    }
+    if (!key.disabled && sk === "") {
       return { ok: false, errorKey: "settings.s3_access_keys_empty" }
     }
     if (seenAK.has(ak)) {
@@ -156,4 +159,51 @@ export function normalizeAndValidateS3Config(
     legacyAK: trimmedLegacyAK,
     legacySK: trimmedLegacySK,
   }
+}
+
+/**
+ * Computes effective S3 key counts mirroring backend `resolveAccessKeys()`
+ * precedence: multi-key entries override legacy global credentials by
+ * `access_key_id`, and a disabled entry masks a matching legacy key.
+ */
+export function computeS3KeyStatus(
+  accessKeys: ReadonlyArray<S3AccessKey>,
+  legacyAK = "",
+  legacySK = "",
+): { activeCount: number; hasConfiguredKeys: boolean } {
+  const activeAKs = new Set<string>()
+  const disabledAKs = new Set<string>()
+  let hasConfiguredKeys = false
+
+  for (const key of accessKeys) {
+    const ak = key.access_key_id.trim()
+    const sk = key.secret_access_key.trim()
+    if (ak !== "" || sk !== "") {
+      hasConfiguredKeys = true
+    }
+    if (ak === "") continue
+    if (key.disabled) {
+      disabledAKs.add(ak)
+      activeAKs.delete(ak)
+    } else if (sk !== "") {
+      disabledAKs.delete(ak)
+      activeAKs.add(ak)
+    }
+  }
+
+  const trimmedLegacyAK = legacyAK.trim()
+  const trimmedLegacySK = legacySK.trim()
+  if (trimmedLegacyAK !== "" || trimmedLegacySK !== "") {
+    hasConfiguredKeys = true
+  }
+  if (
+    trimmedLegacyAK !== "" &&
+    trimmedLegacySK !== "" &&
+    !disabledAKs.has(trimmedLegacyAK) &&
+    !activeAKs.has(trimmedLegacyAK)
+  ) {
+    activeAKs.add(trimmedLegacyAK)
+  }
+
+  return { activeCount: activeAKs.size, hasConfiguredKeys }
 }
