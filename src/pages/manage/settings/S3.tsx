@@ -38,7 +38,7 @@ import {
   computeS3KeyStatus,
   generateS3Credentials,
   normalizeAndValidateS3Config,
-  parseJsonArraySetting,
+  parseJsonArraySettingDetailed,
   S3AccessKey,
   S3Bucket,
 } from "./s3_utils"
@@ -94,12 +94,14 @@ const S3Settings = () => {
   }
   refresh()
 
-  const buckets = createMemo(() =>
-    parseJsonArraySetting<S3Bucket>(settings, "s3_buckets"),
+  const bucketsParsed = createMemo(() =>
+    parseJsonArraySettingDetailed<S3Bucket>(settings, "s3_buckets"),
   )
-  const accessKeys = createMemo(() =>
-    parseJsonArraySetting<S3AccessKey>(settings, "s3_access_keys"),
+  const accessKeysParsed = createMemo(() =>
+    parseJsonArraySettingDetailed<S3AccessKey>(settings, "s3_access_keys"),
   )
+  const buckets = () => bucketsParsed().items
+  const accessKeys = () => accessKeysParsed().items
   const legacyAK = createMemo(() => getSettingVal("s3_access_key_id"))
   const legacySK = createMemo(() => getSettingVal("s3_secret_access_key"))
   const availableBucketNames = createMemo(() =>
@@ -166,6 +168,11 @@ const S3Settings = () => {
               </Badge>
             }
           >
+            <Match when={accessKeysParsed().invalid}>
+              <Badge colorScheme="danger" variant="subtle">
+                {t("settings.s3_access_keys_invalid_config")}
+              </Badge>
+            </Match>
             <Match when={keyStatus().activeCount > 0}>
               <Badge colorScheme="success" variant="subtle">
                 {t("settings.s3_access_keys_count")}: {keyStatus().activeCount}
@@ -204,6 +211,15 @@ const S3Settings = () => {
           {t("settings.s3_hot_reload_notice")}
         </AlertDescription>
       </Alert>
+
+      <Show when={accessKeysParsed().invalid || bucketsParsed().invalid}>
+        <Alert status="danger" rounded="$lg">
+          <AlertIcon mr="$2_5" />
+          <AlertDescription fontSize="$sm">
+            {t("settings.s3_config_invalid_json_notice")}
+          </AlertDescription>
+        </Alert>
+      </Show>
 
       <S3Buckets
         buckets={buckets()}

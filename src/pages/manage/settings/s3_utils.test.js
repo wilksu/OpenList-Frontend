@@ -5,6 +5,7 @@ import {
   generateS3Credentials,
   normalizeAndValidateS3Config,
   parseJsonArraySetting,
+  parseJsonArraySettingDetailed,
 } from "./s3_utils.ts"
 
 test("generateS3Credentials produces SigV4-safe alphanumeric credentials", () => {
@@ -27,6 +28,41 @@ test("parseJsonArraySetting handles missing, invalid, and valid JSON arrays", ()
       "s3_buckets",
     ),
     [{ name: "a", path: "/a" }],
+  )
+})
+
+test("parseJsonArraySettingDetailed flags malformed or non-array JSON", () => {
+  assert.deepEqual(parseJsonArraySettingDetailed([], "s3_access_keys"), {
+    items: [],
+    invalid: false,
+  })
+  assert.deepEqual(
+    parseJsonArraySettingDetailed(
+      [{ key: "s3_access_keys", value: "   " }],
+      "s3_access_keys",
+    ),
+    { items: [], invalid: false },
+  )
+  assert.deepEqual(
+    parseJsonArraySettingDetailed(
+      [{ key: "s3_access_keys", value: "{broken" }],
+      "s3_access_keys",
+    ),
+    { items: [], invalid: true },
+  )
+  assert.deepEqual(
+    parseJsonArraySettingDetailed(
+      [{ key: "s3_access_keys", value: '{"not":"array"}' }],
+      "s3_access_keys",
+    ),
+    { items: [], invalid: true },
+  )
+  assert.deepEqual(
+    parseJsonArraySettingDetailed(
+      [{ key: "s3_access_keys", value: '[{"access_key_id":"AK1"}]' }],
+      "s3_access_keys",
+    ),
+    { items: [{ access_key_id: "AK1" }], invalid: false },
   )
 })
 

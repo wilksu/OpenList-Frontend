@@ -14,6 +14,7 @@ type Props = {
   secretAccessKey: string
   showSecret: boolean
   required?: boolean
+  secretRequired?: boolean
   onToggleSecret: () => void
   onAccessKeyIdChange: (val: string) => void
   onSecretAccessKeyChange: (val: string) => void
@@ -56,7 +57,7 @@ export const S3CredentialFields = (props: Props) => {
       <FormControl
         display="flex"
         flexDirection="column"
-        required={props.required}
+        required={props.secretRequired ?? props.required}
       >
         <FormLabel for={`${props.idPrefix}-sk`} fontSize="$sm" mb="$1">
           {t("settings.s3_secret_access_key")}

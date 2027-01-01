@@ -57,18 +57,27 @@ export function generateS3Credentials(): {
   }
 }
 
+export function parseJsonArraySettingDetailed<T>(
+  settings: ReadonlyArray<{ key: string; value: string }>,
+  key: string,
+): { items: T[]; invalid: boolean } {
+  const raw = settings.find((i) => i.key === key)?.value?.trim()
+  if (!raw) return { items: [], invalid: false }
+  try {
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed)
+      ? { items: parsed, invalid: false }
+      : { items: [], invalid: true }
+  } catch {
+    return { items: [], invalid: true }
+  }
+}
+
 export function parseJsonArraySetting<T>(
   settings: ReadonlyArray<{ key: string; value: string }>,
   key: string,
 ): T[] {
-  const raw = settings.find((i) => i.key === key)?.value
-  if (!raw) return []
-  try {
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
-  }
+  return parseJsonArraySettingDetailed<T>(settings, key).items
 }
 
 export type S3ValidationResult =

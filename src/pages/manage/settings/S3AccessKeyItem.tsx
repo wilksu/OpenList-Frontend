@@ -229,6 +229,7 @@ export const S3AccessKeyItem = (props: Props) => {
           secretAccessKey={props.item.secret_access_key}
           showSecret={showSecret()}
           required
+          secretRequired={!props.item.disabled}
           onToggleSecret={() =>
             setRevealedAk(showSecret() ? null : props.item.access_key_id)
           }
